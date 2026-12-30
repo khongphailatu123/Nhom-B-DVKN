@@ -1,0 +1,539 @@
+openapi: 3.0.3
+info:
+  title: FIT4110 - D1 Devices API (AssetDesk)
+  version: 1.0.0
+  description: |
+    Hợp đồng API v1 (Buổi 4) cho dịch vụ Thiết bị — **Nhóm D1 (BE1 · AssetDesk · CNTT 18-09)**,
+    triển khai bằng `d1_server.py` sử dụng CSDL riêng **SQLite (`devices.db`)**.
+
+    ### Thông tin tích hợp & kiểm thử chung (Radmin VPN)
+    - **Người trực D1:** Phạm Ánh Tuyết
+    - **Base URL qua Radmin:** `http://26.27.25.215:8000` (bind `0.0.0.0:8000`)
+    - **Xác thực (Auth):** Không yêu cầu `Authorization: Bearer ...`
+    - **CORS:** Đã bật (`Access-Control-Allow-Origin: *`, hỗ trợ preflight `OPTIONS`)
+    - **Truy vết lỗi:** Nhận header `X-Request-Id`, in log Terminal, trả lại header `X-Request-Id` và trường `requestId` trong JSON lỗi
+    - **ID mẫu dùng chung (OK-01 / ERR-01):**
+      - Tồn tại: `dev-001` (Camera-A1, SL 2), `dev-002` (Camera-A2, SL 3) — khớp dữ liệu D4 đang dùng
+      - Không tồn tại (test 404): `dev-999`
+    - **Ghi chú Ticket `T-01`:** Phương thức `PATCH /v1/devices/{id}` (cập nhật tồn kho) hiện chưa triển khai và đang trả `405 METHOD_NOT_ALLOWED` cho tới khi chốt hợp đồng với Nhóm D4.
+  contact:
+    name: Nhóm D1 - AssetDesk (Phạm Ánh Tuyết)
+
+servers:
+  - url: http://26.27.25.215:8000
+    description: Server D1 qua mạng Radmin VPN (cho D5 / D3 / D4 gọi chéo)
+  - url: http://127.0.0.1:8000
+    description: Localhost (tự kiểm tra trực tiếp trên máy D1)
+
+tags:
+  - name: Health
+    description: Kiểm tra trạng thái sống của dịch vụ và kết nối SQLite
+  - name: Devices
+    description: Quản lý danh mục thiết bị và số lượng khả dụng
+
+paths:
+  /health:
+    get:
+      tags: [Health]
+      operationId: getHealth
+      summary: Kiểm tra trạng thái dịch vụ và SQLite
+      description: "Trả `200 OK` khi server hoạt động và đọc được SQLite (`SELECT 1`); trả `503` nếu SQLite gặp sự cố."
+      parameters:
+        - $ref: "#/components/parameters/XRequestId"
+      responses:
+        "200":
+          description: Dịch vụ và CSDL SQLite hoạt động bình thường
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+              example:
+                status: ok
+        "503":
+          description: Không kết nối được CSDL SQLite
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: DB_UNAVAILABLE
+                message: Không kết nối được SQLite
+                requestId: buoi4-D1-health-01
+    head:
+      tags: [Health]
+      operationId: headHealth
+      summary: Kiểm tra trạng thái dịch vụ (không kèm body)
+      parameters:
+        - $ref: "#/components/parameters/XRequestId"
+      responses:
+        "200":
+          description: Dịch vụ và CSDL SQLite hoạt động bình thường
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+        "503":
+          description: Không kết nối được CSDL SQLite
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+    options:
+      tags: [Health]
+      operationId: optionsHealth
+      summary: Preflight CORS cho /health
+      parameters:
+        - $ref: "#/components/parameters/XRequestId"
+      responses:
+        "204":
+          $ref: "#/components/responses/CorsPreflight"
+
+  /v1/devices:
+    get:
+      tags: [Devices]
+      operationId: listDevices
+      summary: Lấy danh sách toàn bộ thiết bị (OK-01)
+      description: "Trả danh sách thiết bị lưu trong SQLite (`devices.db`), sắp xếp tăng dần theo `id` và bọc trong đối tượng `{\"items\": [...]}`."
+      parameters:
+        - $ref: "#/components/parameters/XRequestId"
+      responses:
+        "200":
+          description: Danh sách thiết bị
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeviceListResponse"
+              example:
+                items:
+                  - id: dev-001
+                    name: Camera-A1
+                    quantity: 2
+                  - id: dev-002
+                    name: Camera-A2
+                    quantity: 3
+                  - id: dev-003
+                    name: May-POS-B1
+                    quantity: 1
+                  - id: dev-004
+                    name: May-B1
+                    quantity: 2
+        "503":
+          description: Lỗi đọc dữ liệu từ SQLite
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: DB_UNAVAILABLE
+                message: Lỗi đọc dữ liệu từ SQLite
+                requestId: buoi4-D1-ok-01
+    head:
+      tags: [Devices]
+      operationId: headDevices
+      summary: Kiểm tra endpoint danh sách thiết bị (không kèm body)
+      parameters:
+        - $ref: "#/components/parameters/XRequestId"
+      responses:
+        "200":
+          description: Endpoint sẵn sàng
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+        "503":
+          description: Lỗi đọc dữ liệu từ SQLite
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+    post:
+      tags: [Devices]
+      operationId: createDevice
+      summary: Thêm mới một thiết bị vào SQLite
+      description: |
+        Tạo bản ghi thiết bị mới trong bảng `devices` của `devices.db`.
+        Nếu không truyền `id`, server tự sinh mã tiếp theo dạng `dev-005`, `dev-006`, ...
+        Các request lỗi (`400`, `409`, `413`) không chèn bản ghi rác vào CSDL.
+      parameters:
+        - $ref: "#/components/parameters/XRequestId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeviceCreateRequest"
+            examples:
+              autoId:
+                summary: Tự sinh ID (hợp lệ -> 201)
+                value:
+                  name: Micro-Khong-Day
+                  quantity: 4
+              customId:
+                summary: Chỉ định ID (hợp lệ -> 201, trùng -> 409)
+                value:
+                  id: dev-010
+                  name: Den-LED
+                  quantity: 2
+              missingName:
+                summary: Thiếu trường name (lỗi -> 400)
+                value:
+                  quantity: 2
+      responses:
+        "201":
+          description: Tạo thiết bị thành công
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+            Location:
+              description: Đường dẫn tới bản ghi thiết bị vừa tạo
+              schema:
+                type: string
+              example: /v1/devices/dev-005
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Device"
+              example:
+                id: dev-005
+                name: Micro-Khong-Day
+                quantity: 4
+        "400":
+          description: "Dữ liệu đầu vào hoặc JSON không hợp lệ (`VALIDATION_ERROR` / `BAD_REQUEST`)"
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                validationError:
+                  summary: Thiếu hoặc sai kiểu trường bắt buộc
+                  value:
+                    code: VALIDATION_ERROR
+                    message: Trường 'name' bắt buộc và phải là chuỗi 1-100 ký tự
+                    requestId: buoi4-D1-bad-01
+                badJson:
+                  summary: JSON sai cú pháp hoặc sai UTF-8
+                  value:
+                    code: BAD_REQUEST
+                    message: Body phải là JSON hợp lệ (UTF-8)
+                    requestId: buoi4-D1-bad-02
+        "409":
+          description: "Trùng mã thiết bị `id` đã tồn tại"
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: CONFLICT
+                message: Thiết bị với id 'dev-001' đã tồn tại
+                requestId: buoi4-D1-dup-01
+        "413":
+          description: Body vượt quá giới hạn 64 KB
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: BODY_TOO_LARGE
+                message: Nội dung gửi lên quá lớn
+                requestId: buoi4-D1-big-01
+        "503":
+          description: CSDL đạt giới hạn mẫu (1000 bản ghi) hoặc lỗi ghi SQLite
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                storeFull:
+                  summary: Đạt giới hạn 1000 bản ghi
+                  value:
+                    code: STORE_FULL
+                    message: CSDL đã đạt giới hạn mẫu, chạy lại với --reset
+                    requestId: buoi4-D1-full-01
+                dbUnavailable:
+                  summary: Lỗi ghi SQLite
+                  value:
+                    code: DB_UNAVAILABLE
+                    message: Lỗi ghi dữ liệu vào SQLite
+                    requestId: buoi4-D1-err-db
+    options:
+      tags: [Devices]
+      operationId: optionsDevices
+      summary: Preflight CORS cho /v1/devices
+      parameters:
+        - $ref: "#/components/parameters/XRequestId"
+      responses:
+        "204":
+          $ref: "#/components/responses/CorsPreflight"
+
+  /v1/devices/{id}:
+    get:
+      tags: [Devices]
+      operationId: getDeviceById
+      summary: Lấy thông tin chi tiết 1 thiết bị theo ID (OK-01 / ERR-01)
+      description: |
+        Dùng cho D3 (kiểm khả dụng khi đặt mượn), D4 (bàn giao/nhận trả) và D5 (hiển thị / test lỗi).
+        Thử `dev-001` để nhận `200 OK`, thử `dev-999` để nhận `404 NOT_FOUND`.
+      parameters:
+        - $ref: "#/components/parameters/DeviceIdPath"
+        - $ref: "#/components/parameters/XRequestId"
+      responses:
+        "200":
+          description: Tìm thấy thiết bị
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Device"
+              example:
+                id: dev-001
+                name: Camera-A1
+                quantity: 2
+        "404":
+          description: Không tìm thấy thiết bị với ID yêu cầu (ERR-01)
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: NOT_FOUND
+                message: "Không tìm thấy thiết bị với id: dev-999"
+                requestId: buoi4-D1-err-01
+        "503":
+          description: Lỗi đọc dữ liệu từ SQLite
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: DB_UNAVAILABLE
+                message: Lỗi đọc dữ liệu từ SQLite
+                requestId: buoi4-D1-err-db
+    head:
+      tags: [Devices]
+      operationId: headDeviceById
+      summary: Kiểm tra thiết bị theo ID (không kèm body)
+      parameters:
+        - $ref: "#/components/parameters/DeviceIdPath"
+        - $ref: "#/components/parameters/XRequestId"
+      responses:
+        "200":
+          description: Tồn tại thiết bị
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+        "404":
+          description: Không tìm thấy thiết bị
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+    patch:
+      tags: [Devices]
+      operationId: patchDeviceNotImplemented
+      summary: Chưa hỗ trợ cập nhật tồn kho (Ticket T-01)
+      description: |
+        Hiện trạng Buổi 4: `d1_server.py` chưa hỗ trợ `PATCH` (cũng như `PUT` và `DELETE`),
+        đang trả `405 METHOD_NOT_ALLOWED` kèm header `Allow: GET, HEAD, OPTIONS` cho tới khi Nhóm D4 chốt yêu cầu trừ/cộng tồn kho.
+      parameters:
+        - $ref: "#/components/parameters/DeviceIdPath"
+        - $ref: "#/components/parameters/XRequestId"
+      responses:
+        "405":
+          description: Phương thức PATCH chưa được hỗ trợ
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+            Allow:
+              description: Các phương thức được hỗ trợ tại đường dẫn này
+              schema:
+                type: string
+              example: GET, HEAD, OPTIONS
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: METHOD_NOT_ALLOWED
+                message: Phương thức PATCH chưa được hỗ trợ tại /v1/devices/dev-001
+                requestId: buoi4-D1-patch-01
+    options:
+      tags: [Devices]
+      operationId: optionsDeviceById
+      summary: "Preflight CORS cho /v1/devices/{id}"
+      parameters:
+        - $ref: "#/components/parameters/DeviceIdPath"
+        - $ref: "#/components/parameters/XRequestId"
+      responses:
+        "204":
+          $ref: "#/components/responses/CorsPreflight"
+
+components:
+  parameters:
+    DeviceIdPath:
+      name: id
+      in: path
+      required: true
+      description: "Mã định danh thiết bị (ví dụ `dev-001`, `dev-002`; test 404 dùng `dev-999`)"
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 64
+      example: dev-001
+    XRequestId:
+      name: X-Request-Id
+      in: header
+      required: false
+      description: |
+        Mã truy vết request do bên gọi truyền (chỉ giữ ký tự ASCII chữ, số và `-`, `_`, `.`, `:`; tối đa 64 ký tự).
+        Nếu không gửi hoặc rỗng, server tự sinh mã ngẫu nhiên 12 ký tự hex.
+      schema:
+        type: string
+        maxLength: 64
+      example: buoi4-D1-ok-01
+
+  headers:
+    XRequestId:
+      description: Mã truy vết được server echo lại (hoặc tự sinh nếu client không gửi)
+      schema:
+        type: string
+      example: buoi4-D1-ok-01
+
+  responses:
+    CorsPreflight:
+      description: Phản hồi CORS preflight thành công
+      headers:
+        X-Request-Id:
+          $ref: "#/components/headers/XRequestId"
+        Access-Control-Allow-Origin:
+          schema:
+            type: string
+          example: "*"
+        Access-Control-Allow-Methods:
+          schema:
+            type: string
+          example: GET, POST, HEAD, OPTIONS
+        Access-Control-Allow-Headers:
+          schema:
+            type: string
+          example: Content-Type, Authorization, X-Request-Id
+        Access-Control-Expose-Headers:
+          schema:
+            type: string
+          example: X-Request-Id
+
+  schemas:
+    HealthResponse:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ok]
+          example: ok
+
+    Device:
+      type: object
+      required: [id, name, quantity]
+      properties:
+        id:
+          type: string
+          description: Mã định danh duy nhất của thiết bị (khóa chính SQLite)
+          example: dev-001
+        name:
+          type: string
+          description: Tên thiết bị
+          minLength: 1
+          maxLength: 100
+          example: Camera-A1
+        quantity:
+          type: integer
+          description: Số lượng khả dụng hiện có (không âm)
+          minimum: 0
+          maximum: 10000
+          example: 2
+
+    DeviceListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Device"
+
+    DeviceCreateRequest:
+      type: object
+      required: [name, quantity]
+      properties:
+        id:
+          type: string
+          description: "Tùy chọn. Nếu bỏ trống, server tự cấp dạng `dev-005`, `dev-006`, ... Không chứa `/`."
+          minLength: 1
+          maxLength: 64
+          pattern: "^[^/]+$"
+          example: dev-010
+        name:
+          type: string
+          description: Tên thiết bị (sau khi cắt khoảng trắng đầu/cuối phải từ 1 đến 100 ký tự)
+          minLength: 1
+          maxLength: 100
+          example: Micro-Khong-Day
+        quantity:
+          type: integer
+          description: Số lượng nguyên từ 0 đến 10000 (không nhận kiểu boolean)
+          minimum: 0
+          maximum: 10000
+          example: 4
+
+    ErrorResponse:
+      type: object
+      required: [code, message, requestId]
+      properties:
+        code:
+          type: string
+          description: Mã lỗi chuẩn hóa
+          enum:
+            - BAD_REQUEST
+            - VALIDATION_ERROR
+            - NOT_FOUND
+            - METHOD_NOT_ALLOWED
+            - CONFLICT
+            - BODY_TOO_LARGE
+            - STORE_FULL
+            - DB_UNAVAILABLE
+          example: NOT_FOUND
+        message:
+          type: string
+          description: Mô tả lỗi dễ đọc
+          example: "Không tìm thấy thiết bị với id: dev-999"
+        requestId:
+          type: string
+          description: "Mã truy vết khớp với header `X-Request-Id`"
+          example: buoi4-D1-err-01
