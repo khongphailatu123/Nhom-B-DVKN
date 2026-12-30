@@ -1,0 +1,2 @@
+# D1 AssetDesk API (d1_server.py) chỉ sử dụng thư viện chuẩn của Python 3.8+
+# Không cần cài đặt thêm gói thư viện ngoài (pip install).
